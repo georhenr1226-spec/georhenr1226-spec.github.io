@@ -29,7 +29,48 @@ export const DEBT_RANGES=[
 ];
 export const debtRange=value=>DEBT_RANGES.find(range=>range.value===value);
 const debtUpper=value=>debtRange(value)?.upper??amount(value);
-export function budget(a){const income=amount(a.income),expenses=amount(a.expenses);return income===null||expenses===null?null:income-expenses;}
+const monthlyBand=(value,label,lower,upper)=>({value:'monthly-'+value,label,lower,upper});
+const MONTHLY_BASE=[
+ {value:'',label:'Not sure yet',lower:null,upper:null},
+ monthlyBand('zero','$0 per month',0,0),
+ monthlyBand('under-500','Less than $500 per month',0,500),
+ monthlyBand('500-1k','$500–$1,000 per month',500,1000),
+ monthlyBand('1k-2k','$1,000–$2,000 per month',1000,2000),
+ monthlyBand('2k-3k','$2,000–$3,000 per month',2000,3000),
+ monthlyBand('3k-4k','$3,000–$4,000 per month',3000,4000),
+ monthlyBand('4k-5k','$4,000–$5,000 per month',4000,5000),
+ monthlyBand('5k-7.5k','$5,000–$7,500 per month',5000,7500),
+ monthlyBand('7.5k-10k','$7,500–$10,000 per month',7500,10000),
+ monthlyBand('10k-15k','$10,000–$15,000 per month',10000,15000),
+ monthlyBand('15k-25k','$15,000–$25,000 per month',15000,25000)
+];
+export const PERSONAL_MONTHLY_RANGES=[...MONTHLY_BASE,monthlyBand('over-25k','Over $25,000 per month',25000,Infinity)];
+export const BUSINESS_MONTHLY_RANGES=[...MONTHLY_BASE,
+ monthlyBand('25k-50k','$25,000–$50,000 per month',25000,50000),
+ monthlyBand('50k-100k','$50,000–$100,000 per month',50000,100000),
+ monthlyBand('100k-250k','$100,000–$250,000 per month',100000,250000),
+ monthlyBand('over-250k','Over $250,000 per month',250000,Infinity)
+];
+export const monthlyRanges=a=>isBusiness(a)?BUSINESS_MONTHLY_RANGES:PERSONAL_MONTHLY_RANGES;
+export const monthlyRange=value=>[...PERSONAL_MONTHLY_RANGES,...BUSINESS_MONTHLY_RANGES].find(r=>r.value===value);
+function monthlyBounds(value){
+ const range=monthlyRange(value);if(range)return range.lower===null?null:{lower:range.lower,upper:range.upper};
+ const n=amount(value);return n===null?null:{lower:n,upper:n};
+}
+export function budgetRange(a){
+ const income=monthlyBounds(a.income),expenses=monthlyBounds(a.expenses);
+ return income===null||expenses===null?null:{lower:income.lower-expenses.upper,upper:income.upper-expenses.lower};
+}
+export function budget(a){const range=budgetRange(a);return range&&range.lower===range.upper?range.lower:null;}
+export function budgetLabel(a){
+ const range=budgetRange(a);if(!range)return 'Not enough information';
+ const dollars=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);
+ if(range.lower===-Infinity&&range.upper===Infinity)return 'Open-ended ranges — exact amounts needed';
+ if(range.lower===-Infinity)return `Up to ${dollars(range.upper)} per month`;
+ if(range.upper===Infinity)return `${dollars(range.lower)} or more per month`;
+ if(range.lower===range.upper)return dollars(range.lower);
+ return `${dollars(range.lower)} to ${dollars(range.upper)} per month`;
+}
 const check=(a,k,allowed,errors)=>{if(!allowed.includes(a[k]))errors.push(k);};
 export function validateStep(step,a){
  const errors=[],yn=['yes','no','unsure'];
@@ -42,12 +83,12 @@ export function validateStep(step,a){
  if(step===6&&!arr(a.urgency).length)errors.push('urgency');
  if(step===7){check(a,'farm',['farmer','fisher','no','unsure'],errors);check(a,'foreign',yn,errors);check(a,'transfers',yn,errors);if(hasBusiness(a))check(a,'singleProperty',yn,errors);}
  if(step===8){check(a,'prior',['recent','older','no','unsure'],errors);check(a,'dismissed',yn,errors);if(isPerson(a))check(a,'counseling',yn,errors);}
- for(const k of step===3?['secured','unsecured']:step===4?['income','expenses','averageIncome']:[]){if(step===3&&debtRange(a[k]))continue;if(a[k]!==undefined&&a[k]!==''&&(amount(a[k])===null||Number(a[k])>1e12))errors.push(k);}
+ for(const k of step===3?['secured','unsecured']:step===4?['income','expenses','averageIncome']:[]){if(step===3&&debtRange(a[k])||step===4&&monthlyRanges(a).some(r=>r.value===a[k]))continue;if(a[k]!==undefined&&a[k]!==''&&(amount(a[k])===null||Number(a[k])>1e12))errors.push(k);}
  if(step===6&&a.deadline){const d=new Date(a.deadline+'T12:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(a.deadline)||!Number.isFinite(d.getTime()))errors.push('deadline');}
  return errors;
 }
 export function screen(a){
- const person=isPerson(a),business=isBusiness(a),cash=budget(a),flags=[],questions=[],cards=[];
+ const person=isPerson(a),business=isBusiness(a),cash=budget(a),cashRange=budgetRange(a),flags=[],questions=[],cards=[];
  const urgent=Boolean(a.deadline)||arr(a.urgency).some(v=>v!=='none'&&v!=='unsure');
  const specialist=a.profile==='special'||a.nexus==='no'||a.nexus==='unsure'||a.foreign==='yes';
  const incomplete=Array.from({length:9},(_,i)=>validateStep(i,a)).flat().length>0;
@@ -82,12 +123,13 @@ export function screen(a){
  if(!incomplete&&!specialist){
   if(farm){focus='A Chapter 12 discussion';why='A family farming or fishing operation can call for a specialized restructuring analysis before comparing other chapters.';}
   else if(business){focus=a.goal==='close'?'Compare Chapter 7 with a negotiated wind-down':a.goal==='continue'?'A Chapter 11 discussion':'Compare business reorganization and a wind-down';why=a.goal==='close'?'You want to wind down the business. Compare trustee liquidation, a Chapter 11 sale and alternatives outside bankruptcy.':a.goal==='continue'?'You want to preserve flexibility for the business. Reorganization requires a viable plan and attorney review; it is not guaranteed by this screen.':'You have not settled on a business outcome. Review viability, available cash, creditor pressure and personal guarantees before choosing a direction.';}
-  else if(person&&a.regular==='yes'&&(a.goal==='protect'||a.arrears==='yes')&&cash!==null&&cash>0){focus='Compare Chapter 13 with Chapter 7';why='You reported regular income, money remaining in your estimated budget and a property-protection concern. Those facts make a repayment-plan comparison useful, but they do not establish plan feasibility or eligibility.';}
-  else if(person&&a.goal==='relief'&&a.arrears==='no'&&cash!==null&&cash<=0){focus='A Chapter 7 means-test discussion';why='You reported a debt-relief goal and no money remaining in your estimated monthly budget. That makes a liquidation-based option worth examining; your budget is not the statutory means test.';}
+  else if(person&&a.regular==='yes'&&(a.goal==='protect'||a.arrears==='yes')&&cashRange!==null&&cashRange.lower>0){focus='Compare Chapter 13 with Chapter 7';why='You reported regular income, money remaining in your estimated budget and a property-protection concern. Those facts make a repayment-plan comparison useful, but they do not establish plan feasibility or eligibility.';}
+  else if(person&&a.goal==='relief'&&a.arrears==='no'&&cashRange!==null&&cashRange.upper<=0){focus='A Chapter 7 means-test discussion';why='You reported a debt-relief goal and no money remaining in your estimated monthly budget. That makes a liquidation-based option worth examining; your budget is not the statutory means test.';}
  }
  if(specialist){focus='Specialist bankruptcy counsel';why='Your situation falls outside a standard individual or domestic-business screen. Establish the applicable legal process before choosing a chapter.';}
  if(incomplete){focus='Complete the intake before comparing chapters';why='Some required answers are missing. Any chapter information below is general and should not be treated as a personalized screening result.';}
- if(cash!==null&&cash<=0&&a.regular!=='no')questions.push('Reconcile your estimated budget and income. A negative budget does not itself establish Chapter 7 eligibility or rule out a later feasible plan.');
+ if(cashRange!==null&&cashRange.upper<=0&&a.regular!=='no')questions.push('Reconcile your estimated budget and income. A negative budget does not itself establish Chapter 7 eligibility or rule out a later feasible plan.');
+ if([a.income,a.expenses].some(v=>monthlyRange(v)?.lower!==undefined&&v!==''))questions.push('Replace the monthly ranges with exact income and expense figures for your attorney. Overlapping or open-ended ranges may not show whether the budget has money remaining.');
  questions.push('Verify filing-date debt limits and the legal classification of secured, unsecured, contingent and disputed obligations.','Compare debt negotiation, counseling and other non-bankruptcy options, along with fees and likely consequences.');
  // Keep jurisdiction-specific cases from receiving ordinary chapter fit labels.
  if(specialist)for(const card of cards)if(card.id!=='special'){card.status='Subject to specialist review';}

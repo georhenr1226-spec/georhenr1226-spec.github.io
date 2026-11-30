@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {screen,validateStep,budget,amount} from './screening.js';
 import {DEBT_RANGES,debtRange} from './screening.js';
+import {PERSONAL_MONTHLY_RANGES,BUSINESS_MONTHLY_RANGES,budgetRange,budgetLabel} from './screening.js';
 const personal={profile:'individual',nexus:'yes',state:'Colorado',moved:'no',goal:'relief',debtNature:'consumer',debtTypes:['credit'],secured:'0',unsecured:'50000',regular:'yes',household:'1',income:'3000',expenses:'3300',property:'none',arrears:'no',assets:'no',urgency:['none'],farm:'no',foreign:'no',transfers:'no',prior:'no',dismissed:'no',counseling:'no'};
 test('all expected questions validate for a complete personal intake',()=>{for(let i=0;i<9;i++)assert.deepEqual(validateStep(i,personal),[]);assert.equal(screen(personal).incomplete,false);});
 test('personal liquidation discussion does not declare eligibility or run means test',()=>{const r=screen(personal);assert.match(r.focus,/means-test/);assert.equal(r.cash,-300);assert.equal(r.cards.find(c=>c.id==='7').status,'Potential route to explore');});
@@ -35,4 +36,36 @@ test('open-ended debt ranges keep complex individual options available without a
  assert.ok(!low.cards.some(c=>c.id==='11'));
  assert.equal(low.cash,-300);
  assert.equal(screen({...personal,secured:'',unsecured:''}).incomplete,false);
+});
+
+test('monthly sliders validate on personal and business paths including zero and unknown',()=>{
+ for(const [profile,ranges] of [['individual',PERSONAL_MONTHLY_RANGES],['llc',BUSINESS_MONTHLY_RANGES]]){
+  for(const range of ranges)assert.deepEqual(validateStep(4,{...personal,profile,income:range.value,expenses:range.value,averageIncome:range.value}),[]);
+ }
+ assert.ok(validateStep(4,{...personal,income:'monthly-bad'}).includes('income'));
+ assert.ok(validateStep(4,{...personal,income:'monthly-over-250k'}).includes('income'));
+ assert.equal(budget({...personal,income:'monthly-zero',expenses:'monthly-zero'}),0);
+ assert.equal(budgetRange({...personal,income:'',expenses:'monthly-zero'}),null);
+});
+
+test('monthly ranges produce balance bounds without inventing an exact dollar amount',()=>{
+ const a={...personal,income:'monthly-3k-4k',expenses:'monthly-5k-7.5k'};
+ assert.deepEqual(budgetRange(a),{lower:-4500,upper:-1000});
+ assert.equal(budget(a),null);
+ assert.equal(budgetLabel(a),'-$4,500 to -$1,000 per month');
+ assert.match(screen(a).focus,/means-test/);
+ const overlap={...personal,income:'monthly-3k-4k',expenses:'monthly-3k-4k'};
+ assert.deepEqual(budgetRange(overlap),{lower:-1000,upper:1000});
+ assert.equal(screen(overlap).focus,'An attorney-led comparison');
+ const positive={...personal,goal:'protect',income:'monthly-5k-7.5k',expenses:'monthly-2k-3k'};
+ assert.equal(screen(positive).focus,'Compare Chapter 13 with Chapter 7');
+});
+
+test('open-ended monthly amounts and unknown budgets remain honest',()=>{
+ const a={...personal,income:'monthly-over-25k',expenses:'monthly-over-25k'};
+ assert.deepEqual(budgetRange(a),{lower:-Infinity,upper:Infinity});
+ assert.match(budgetLabel(a),/exact amounts needed/);
+ assert.equal(screen(a).focus,'An attorney-led comparison');
+ assert.equal(budgetLabel({...a,income:''}),'Not enough information');
+ assert.equal(budgetLabel({...a,expenses:'monthly-zero'}),'$25,000 or more per month');
 });
