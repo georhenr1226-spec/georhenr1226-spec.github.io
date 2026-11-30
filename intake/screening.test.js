@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {screen,validateStep,budget,amount} from './screening.js';
 import {DEBT_RANGES,debtRange} from './screening.js';
 import {PERSONAL_MONTHLY_RANGES,BUSINESS_MONTHLY_RANGES,budgetRange,budgetLabel} from './screening.js';
+import {initialRecommendation} from './screening.js';
 const personal={profile:'individual',nexus:'yes',state:'Colorado',moved:'no',goal:'relief',debtNature:'consumer',debtTypes:['credit'],secured:'0',unsecured:'50000',regular:'yes',household:'1',income:'3000',expenses:'3300',property:'none',arrears:'no',assets:'no',urgency:['none'],farm:'no',foreign:'no',transfers:'no',prior:'no',dismissed:'no',counseling:'no'};
 test('all expected questions validate for a complete personal intake',()=>{for(let i=0;i<9;i++)assert.deepEqual(validateStep(i,personal),[]);assert.equal(screen(personal).incomplete,false);});
 test('personal liquidation discussion does not declare eligibility or run means test',()=>{const r=screen(personal);assert.match(r.focus,/means-test/);assert.equal(r.cash,-300);assert.equal(r.cards.find(c=>c.id==='7').status,'Potential route to explore');});
@@ -68,4 +69,29 @@ test('open-ended monthly amounts and unknown budgets remain honest',()=>{
  assert.equal(screen(a).focus,'An attorney-led comparison');
  assert.equal(budgetLabel({...a,income:''}),'Not enough information');
  assert.equal(budgetLabel({...a,expenses:'monthly-zero'}),'$25,000 or more per month');
+});
+
+test('initial recommendations explain the discussion priority and require attorney review',()=>{
+ const r=initialRecommendation({...personal,income:'monthly-1k-2k',expenses:'monthly-3k-4k'});
+ assert.equal(r.title,'A Chapter 7 means-test discussion');
+ assert.equal(r.reasons.length,3);
+ assert.ok(r.reasons.some(reason=>reason.includes('no money')));
+ assert.match(r.notice,/Attorney review is required/);
+ assert.match(r.notice,/not a legal eligibility decision/);
+ const business=initialRecommendation({...personal,profile:'llc',goal:'continue',guarantee:'yes',singleProperty:'no'});
+ assert.equal(business.title,'A Chapter 11 discussion');
+ assert.ok(business.reasons.some(reason=>reason.includes('separate business entity')));
+});
+
+test('recommendation reasons retain urgent and prior-case cautions',()=>{
+ const r=initialRecommendation({...personal,urgency:['foreclosure'],prior:'recent'});
+ assert.equal(r.reasons.length,3);
+ assert.ok(r.reasons.some(reason=>reason.includes('does not file a case')));
+ assert.ok(r.reasons.some(reason=>reason.includes('Prior cases')));
+});
+
+test('uncertain and specialized cases do not invent a preferred chapter',()=>{
+ assert.equal(initialRecommendation({...personal,income:'',expenses:''}).title,'An attorney-led comparison');
+ assert.equal(initialRecommendation({...personal,nexus:'no'}).title,'Specialist bankruptcy counsel');
+ assert.match(initialRecommendation({}).title,/Complete the intake/);
 });

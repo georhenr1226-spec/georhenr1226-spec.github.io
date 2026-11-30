@@ -1,4 +1,5 @@
 import {validateStep,amount,isPerson,isBusiness,hasBusiness,SOURCES} from './screening.js';
+import {initialRecommendation} from './screening.js';
 import {DEBT_RANGES,debtRange,monthlyRanges,monthlyRange} from './screening.js';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -118,13 +119,14 @@ function renderResults(){
  const missing=Array.from({length:9},(_,i)=>validateStep(i,answers)).some(errors=>errors.length);
  if(missing){current=9;renderStep();return;}
  showView('results');
- $('results').innerHTML=`<div class="results-topline"><button type="button" class="text-button" id="edit-results">← Review my answers</button></div><div class="result-intro"><h1 id="result-title" tabindex="-1">Your answers</h1><div class="result-actions"><button type="button" class="button button-dark" id="download-summary">Download my answers <span aria-hidden="true">↓</span></button><button type="button" class="button button-back" id="print-summary">Print / save PDF <span aria-hidden="true">↗</span></button></div></div><div id="answer-details">${reviewHTML(false)}</div><div class="results-end"><button class="text-button" id="results-overview" type="button">← Back to overview</button><button class="text-button" id="results-clear" type="button">Clear answers & start over</button></div>`;
+ $('results').innerHTML=`<div class="results-topline"><button type="button" class="text-button" id="edit-results">← Review my answers</button></div><div class="result-intro"><h1 id="result-title" tabindex="-1">Your answers</h1><div class="result-actions"><button type="button" class="button button-dark" id="download-summary">Download my answers <span aria-hidden="true">↓</span></button><button type="button" class="button button-back" id="print-summary">Print / save PDF <span aria-hidden="true">↗</span></button></div></div><div id="answer-details">${reviewHTML(false)}</div>${recommendationHTML()}<div class="results-end"><button class="text-button" id="results-overview" type="button">← Back to overview</button><button class="text-button" id="results-clear" type="button">Clear answers & start over</button></div>`;
  $('edit-results').onclick=()=>{current=9;editing=false;renderStep();};
  $('results-overview').onclick=()=>{showView('landing');window.scrollTo({top:0,behavior:'instant'});};
  $('results-clear').onclick=()=>$('clear-dialog').showModal();
  $('download-summary').onclick=downloadSummary;$('print-summary').onclick=()=>window.print();focusHeading();
 }
-function summaryText(){return FIELDS.map((_,i)=>summaryFields(i).map(k=>FIELD_LABELS[k]+': '+pretty(k,answers[k])).join('\n')).filter(Boolean).join('\n\n');}
+function recommendationHTML(){const r=initialRecommendation(answers);return `<section class="initial-recommendation" aria-labelledby="recommendation-heading"><h2 id="recommendation-heading">Initial recommendation — attorney review required</h2><p class="recommendation-title">${esc(r.title)}</p><ul>${r.reasons.map(reason=>`<li>${esc(reason)}</li>`).join('')}</ul><p class="attorney-review-note">${esc(r.notice)}</p></section>`;}
+function summaryText(){const r=initialRecommendation(answers);return FIELDS.map((_,i)=>summaryFields(i).map(k=>FIELD_LABELS[k]+': '+pretty(k,answers[k])).join('\n')).filter(Boolean).join('\n\n')+'\n\nINITIAL RECOMMENDATION — ATTORNEY REVIEW REQUIRED\n'+r.title+'\n\nReasons:\n'+r.reasons.map(reason=>'- '+reason).join('\n')+'\n\n'+r.notice;}
 function downloadSummary(){const url=URL.createObjectURL(new Blob([summaryText()],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='clearpath-intake-answers.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 // Clear both module memory and answer-bearing markup before a page can enter
 // the browser's back/forward cache. Returning must not restore an old intake.

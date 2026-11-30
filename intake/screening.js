@@ -137,3 +137,12 @@ export function screen(a){
  cards.sort((x,y)=>(y.id===priority)-(x.id===priority));
  return {focus,why,cards,flags,questions:[...new Set(questions)],urgent,cash,incomplete,reviewedAt:REVIEWED};
 }
+export const ATTORNEY_REVIEW_NOTE='Attorney review is required before deciding whether to file or choosing a chapter. This initial recommendation is based only on your unverified answers; it is not a legal eligibility decision, a means test, or legal advice. Completing this survey does not file a case or stop collections.';
+export function initialRecommendation(a){
+ const result=screen(a),reasons=[result.why,...result.flags.map(flag=>flag.text)];
+ if(isBusiness(a))reasons.push('You selected a separate business entity. Its options need to be reviewed separately from an owner’s personal debts or guarantees.');
+ else if(isPerson(a))reasons.push(a.profile==='sole'?'You selected a sole proprietorship, so both personal and business obligations need review.':'You selected an individual intake, so personal income, property, debts and filing history are relevant to the comparison.');
+ const range=budgetRange(a);
+ reasons.push(range===null?'Your monthly income or expense amount is unknown. Exact figures are needed before drawing conclusions about a repayment budget.':range.lower>0?'Your selected monthly ranges suggest money may remain after expenses. That supports discussing repayment options, but does not establish a feasible plan.':range.upper<=0?'Your selected monthly ranges suggest no money remains after expenses. That supports reviewing debt-relief options, but is not the statutory means test.':'Your selected monthly ranges overlap or are open-ended, so they do not establish whether money remains after expenses.');
+ return {title:result.focus,reasons:reasons.slice(0,3),notice:ATTORNEY_REVIEW_NOTE};
+}
