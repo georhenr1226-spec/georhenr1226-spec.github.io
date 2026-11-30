@@ -33,3 +33,21 @@ body:has(#intake:not([hidden])) .site-footer{margin-bottom:calc(105px + env(safe
 #intake .form-actions #continue{flex:1.45}
 #intake .wizard-main{padding-bottom:calc(165px + env(safe-area-inset-bottom,0px))}
 }
+.debt-slider{padding:20px;border:1px solid var(--line);border-radius:10px;background:var(--white)}
+.debt-range-value{display:block;font-size:24px;line-height:1.4;font-weight:600;color:var(--ink);margin:12px 0 8px;min-height:2.8em}
+.input-wrap input[type=range]{appearance:none;-webkit-appearance:none;display:block;width:100%;height:48px;min-height:48px;padding:0;border:0;border-radius:0;background:transparent;cursor:pointer;accent-color:#537442}
+.input-wrap input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:8px;background:#b3c69f}
+.input-wrap input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:28px;height:28px;border:3px solid var(--paper);border-radius:50%;background:#476b37;box-shadow:0 1px 5px #0004;margin-top:-10px}
+.input-wrap input[type=range]::-moz-range-track{height:8px;border-radius:8px;background:#b3c69f}
+.input-wrap input[type=range]::-moz-range-thumb{width:24px;height:24px;border:3px solid var(--paper);border-radius:50%;background:#476b37;box-shadow:0 1px 5px #0004}
+.input-wrap input[type=range]:focus-visible{outline:3px solid #6f954d;outline-offset:4px;border-radius:5px}
+.debt-range-scale{display:flex;justify-content:space-between;gap:16px;font-size:12px;line-height:1.5;color:var(--muted)}
+.debt-range-scale span:last-child{text-align:right}
+.debt-slider .field-help{display:block;margin-top:16px}
+html[data-theme=dark] .debt-slider{background:#162b22}
+html[data-theme=dark] .input-wrap input[type=range]{background:transparent;color:var(--ink);border:0}
+html[data-theme=dark] .input-wrap input[type=range]::-webkit-slider-runnable-track{background:#526b43}
+html[data-theme=dark] .input-wrap input[type=range]::-webkit-slider-thumb{background:#c5df9a}
+html[data-theme=dark] .input-wrap input[type=range]::-moz-range-track{background:#526b43}
+html[data-theme=dark] .input-wrap input[type=range]::-moz-range-thumb{background:#c5df9a}
+@media(max-width:620px){.debt-slider{padding:19px 16px}.debt-range-value{font-size:26px;min-height:1.4em}.debt-range-scale{font-size:13px}}

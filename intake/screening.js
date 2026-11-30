@@ -14,6 +14,21 @@ export const isBusiness=a=>['llc','partnership','nonprofit'].includes(a.profile)
 export const hasBusiness=a=>isBusiness(a)||a.profile==='sole';
 const arr=v=>Array.isArray(v)?v:[];
 export function amount(v){return v!==''&&v!==null&&v!==undefined&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;}
+export const DEBT_RANGES=[
+ {value:'',label:'Not sure yet',upper:null},
+ {value:'under-1k',label:'Less than $1,000',upper:1000},
+ {value:'1k-5k',label:'$1,000–$5,000',upper:5000},
+ {value:'5k-10k',label:'$5,000–$10,000',upper:10000},
+ {value:'10k-25k',label:'$10,000–$25,000',upper:25000},
+ {value:'25k-50k',label:'$25,000–$50,000',upper:50000},
+ {value:'50k-100k',label:'$50,000–$100,000',upper:100000},
+ {value:'100k-250k',label:'$100,000–$250,000',upper:250000},
+ {value:'250k-500k',label:'$250,000–$500,000',upper:500000},
+ {value:'500k-1m',label:'$500,000–$1 million',upper:1000000},
+ {value:'over-1m',label:'Over $1 million',upper:Infinity}
+];
+export const debtRange=value=>DEBT_RANGES.find(range=>range.value===value);
+const debtUpper=value=>debtRange(value)?.upper??amount(value);
 export function budget(a){const income=amount(a.income),expenses=amount(a.expenses);return income===null||expenses===null?null:income-expenses;}
 const check=(a,k,allowed,errors)=>{if(!allowed.includes(a[k]))errors.push(k);};
 export function validateStep(step,a){
@@ -27,7 +42,7 @@ export function validateStep(step,a){
  if(step===6&&!arr(a.urgency).length)errors.push('urgency');
  if(step===7){check(a,'farm',['farmer','fisher','no','unsure'],errors);check(a,'foreign',yn,errors);check(a,'transfers',yn,errors);if(hasBusiness(a))check(a,'singleProperty',yn,errors);}
  if(step===8){check(a,'prior',['recent','older','no','unsure'],errors);check(a,'dismissed',yn,errors);if(isPerson(a))check(a,'counseling',yn,errors);}
- for(const k of step===3?['secured','unsecured']:step===4?['income','expenses','averageIncome']:[]){if(a[k]!==undefined&&a[k]!==''&&(amount(a[k])===null||Number(a[k])>1e12))errors.push(k);}
+ for(const k of step===3?['secured','unsecured']:step===4?['income','expenses','averageIncome']:[]){if(step===3&&debtRange(a[k]))continue;if(a[k]!==undefined&&a[k]!==''&&(amount(a[k])===null||Number(a[k])>1e12))errors.push(k);}
  if(step===6&&a.deadline){const d=new Date(a.deadline+'T12:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(a.deadline)||!Number.isFinite(d.getTime()))errors.push('deadline');}
  return errors;
 }
@@ -55,7 +70,7 @@ export function screen(a){
   const plan=a.regular==='yes'||a.regular==='variable';
   add('7','Potential route to explore',a.goal==='protect'||a.arrears==='yes'?'Chapter 7 may address eligible debts, but it does not provide a repayment plan to cure secured-loan arrears. Discuss means testing and property exposure before choosing it.':'Chapter 7 may offer a liquidation-based route for eligible debts. Income alone does not decide eligibility: a full means-test analysis, exemptions and case history need review.');
   add('13',plan?'Potential route to explore':'Income review needed',plan?'Your reported income makes a repayment-plan discussion relevant. Counsel must verify regular income, qualifying debt limits, plan feasibility and treatment of secured debts.':'Chapter 13 requires regular income and a feasible repayment plan. Your answers do not establish that requirement; review income sources and timing with counsel.');
-  if(a.profile==='sole'||amount(a.secured)!==null&&amount(a.unsecured)!==null&&amount(a.secured)+amount(a.unsecured)>2000000)add('11','Complex-case alternative','Individual Chapter 11 may be worth comparing when a business, complex assets or debt limits make a simpler route unsuitable. Cost, feasibility and any small-business election need separate analysis.');
+  if(a.profile==='sole'||[a.secured,a.unsecured].some(v=>debtUpper(v)===Infinity)||debtUpper(a.secured)!==null&&debtUpper(a.unsecured)!==null&&debtUpper(a.secured)+debtUpper(a.unsecured)>2000000)add('11','Complex-case alternative','Individual Chapter 11 may be worth comparing when a business, complex assets or debt limits make a simpler route unsuitable. Cost, feasibility and any small-business election need separate analysis.');
  }else if(business){
   add('11','Potential route to explore','Chapter 11 can provide a business-reorganization or court-supervised sale process. An attorney must assess feasibility, financing and creditor treatment. Subchapter V is an election within Chapter 11, not a separate chapter.');
   add('7','Potential wind-down route','Chapter 7 may be considered for an orderly trustee-administered liquidation. A corporation or partnership does not receive a Chapter 7 discharge; owners’ guarantees and tax responsibilities need separate review.');

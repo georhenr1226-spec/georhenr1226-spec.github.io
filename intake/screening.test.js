@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {screen,validateStep,budget,amount} from './screening.js';
+import {DEBT_RANGES,debtRange} from './screening.js';
 const personal={profile:'individual',nexus:'yes',state:'Colorado',moved:'no',goal:'relief',debtNature:'consumer',debtTypes:['credit'],secured:'0',unsecured:'50000',regular:'yes',household:'1',income:'3000',expenses:'3300',property:'none',arrears:'no',assets:'no',urgency:['none'],farm:'no',foreign:'no',transfers:'no',prior:'no',dismissed:'no',counseling:'no'};
 test('all expected questions validate for a complete personal intake',()=>{for(let i=0;i<9;i++)assert.deepEqual(validateStep(i,personal),[]);assert.equal(screen(personal).incomplete,false);});
 test('personal liquidation discussion does not declare eligibility or run means test',()=>{const r=screen(personal);assert.match(r.focus,/means-test/);assert.equal(r.cash,-300);assert.equal(r.cards.find(c=>c.id==='7').status,'Potential route to explore');});
@@ -13,3 +14,25 @@ test('urgent actions, prior cases and transfers are carried into the handoff',()
 test('unknown budgets are never treated as zero and invalid amounts are rejected',()=>{assert.equal(budget({...personal,income:''}),null);assert.equal(amount(''),null);assert.equal(amount('-1'),null);assert.ok(validateStep(3,{...personal,secured:'-1'}).includes('secured'));assert.ok(validateStep(4,{...personal,income:'NaN'}).includes('income'));});
 test('incomplete or uncertain inputs do not receive a confident filing choice',()=>{assert.equal(screen({}).incomplete,true);const r=screen({...personal,regular:'unsure',income:'',expenses:''});assert.equal(r.focus,'An attorney-led comparison');});
 test('SARE concerns flag the Subchapter V restriction',()=>{const r=screen({...personal,profile:'llc',goal:'continue',guarantee:'no',singleProperty:'yes'});assert.ok(r.questions.some(q=>q.includes('cannot elect Subchapter V')));});
+
+test('every debt slider range validates without becoming an exact dollar amount',()=>{
+ for(const range of DEBT_RANGES){
+  const a={...personal,secured:range.value,unsecured:range.value};
+  assert.deepEqual(validateStep(3,a),[]);
+  assert.equal(screen(a).incomplete,false);
+  assert.equal(amount(range.value),null);
+  assert.equal(debtRange(range.value).label,range.label);
+ }
+ assert.equal(debtRange('under-1k').label,'Less than $1,000');
+ assert.equal(debtRange('over-1m').label,'Over $1 million');
+ assert.ok(validateStep(3,{...personal,secured:'invented-range'}).includes('secured'));
+});
+
+test('open-ended debt ranges keep complex individual options available without assuming a ceiling',()=>{
+ const high=screen({...personal,secured:'over-1m',unsecured:''});
+ assert.ok(high.cards.some(c=>c.id==='11'&&c.status==='Complex-case alternative'));
+ const low=screen({...personal,secured:'under-1k',unsecured:'25k-50k'});
+ assert.ok(!low.cards.some(c=>c.id==='11'));
+ assert.equal(low.cash,-300);
+ assert.equal(screen({...personal,secured:'',unsecured:''}).incomplete,false);
+});
