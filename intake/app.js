@@ -54,7 +54,7 @@ function pretty(key,value){
 }
 function applicableFields(i){return FIELDS[i].filter(k=>!(k==='specialKind'&&answers.profile!=='special')&&!(['guarantee','singleProperty'].includes(k)&&!hasBusiness(answers))&&!(['household','averageIncome','counseling'].includes(k)&&!isPerson(answers)));}
 function reviewHTML(editable){return FIELDS.map((_,i)=>`<section class="review-block"><div class="review-block-head"><h3>${i+1}. ${STEPS[i]}</h3>${editable?`<button type="button" data-edit="${i}" aria-label="Edit ${STEPS[i]}">Edit ↗</button>`:''}</div><dl class="review-items">${applicableFields(i).map(k=>`<div><dt>${esc(FIELD_LABELS[k])}</dt><dd>${esc(pretty(k,answers[k]))}</dd></div>`).join('')}</dl></section>`).join('');}
-function showView(next){view=next;for(const id of ['landing','intake','results'])$(id).hidden=id!==next;syncFloatingSurvey();}
+function showView(next){view=next;for(const id of ['landing','intake','results'])$(id).hidden=id!==next;document.querySelector('.site-footer').hidden=next==='intake';syncFloatingSurvey();}
 function focusHeading(){requestAnimationFrame(()=>{const heading=view==='intake'?$('question-title'):$('result-title');heading?.focus({preventScroll:true});(view==='intake'?$('intake'):$('results')).scrollIntoView({behavior:'instant',block:'start'});});}
 function renderStep(){
  showView('intake');const [title,intro,html]=stepContent();
